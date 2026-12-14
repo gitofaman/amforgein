@@ -1,6 +1,9 @@
 import { ImageResponse } from "next/og";
 import { MarkSvg, SLATE } from "./brand-image";
 
+// Built once into a static file (static export for Cloudflare Pages).
+export const dynamic = "force-static";
+
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
 

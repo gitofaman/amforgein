@@ -16,7 +16,7 @@ To test before you have that, use your own account and redo these steps in sales
    Press Deploy and copy the **Web app URL** (ends in `/exec`).
 6. Give that URL to the website:
    - on this Mac: put `NEXT_PUBLIC_RFQ_ENDPOINT=<url>` in `.env.local`, then rebuild
-   - on Vercel: Project → Settings → Environment Variables → `NEXT_PUBLIC_RFQ_ENDPOINT` = `<url>`, then redeploy
+   - on Cloudflare Pages: Project → Settings → Variables and Secrets → `NEXT_PUBLIC_RFQ_ENDPOINT` = `<url>`, then redeploy
      (the value is baked in at build time, so a redeploy is needed)
 
 ## Notes

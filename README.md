@@ -1,6 +1,6 @@
 # amforge.in
 
-One-page site for Amforge India (steel forgings, Mumbai). Next.js 16 (App Router), TypeScript and plain CSS: the same setup as aman-portfolio. Hosted on Vercel, so there is no monthly hosting cost.
+One-page site for Amforge India (steel forgings, Mumbai). Next.js 16 (App Router), TypeScript and plain CSS: the same setup as aman-portfolio. Built as plain static files (`output: "export"` in `next.config.ts`, into `out/`) and hosted on Cloudflare Pages' free plan, which allows business sites, so there is no monthly hosting cost. (Vercel's free plan is for personal, non-commercial use only.)
 
 ## Run
 
@@ -21,9 +21,9 @@ npm run build && npx next start -p 4310
 
 ## Quote form
 
-`app/components/RfqForm.tsx` posts each request straight from the browser to a Google Apps Script web app (`google-apps-script/Code.gs`). The script gives it an RFQ number (RFQ-YYMM-1001, 1002, ...), saves the drawing to Drive, adds a row to the Sheet, emails sales@ an alert with the drawing attached, and emails the buyer a copy. It goes direct to Google rather than through a Vercel function because Vercel functions only accept 4.5 MB, and drawings can be 10 MB.
+`app/components/RfqForm.tsx` posts each request straight from the browser to a Google Apps Script web app (`google-apps-script/Code.gs`). The script gives it an RFQ number (RFQ-YYMM-1001, 1002, ...), saves the drawing to Drive, adds a row to the Sheet, emails sales@ an alert with the drawing attached, and emails the buyer a copy. It goes direct to Google, so the site needs no server code and drawings up to 10 MB are fine.
 
-- Setup: `google-apps-script/SETUP.md`. Then set `NEXT_PUBLIC_RFQ_ENDPOINT` (see `.env.example`) in `.env.local` and in Vercel, and rebuild. The value is baked in at build time.
+- Setup: `google-apps-script/SETUP.md`. Then set `NEXT_PUBLIC_RFQ_ENDPOINT` (see `.env.example`) in `.env.local` and in the Cloudflare Pages project (Settings → Variables), and rebuild. The value is baked in at build time.
 - With no endpoint set, or if a send fails, the buyer's email app opens with every field filled in, so no enquiry is lost.
 - Add `?demo` to the URL to show the "Request received + RFQ number" screen without sending anything.
 - Spam: a hidden `website` field plus a 3-second minimum; the script quietly drops both.
@@ -35,5 +35,7 @@ Sections fade and slide up as they scroll into view, like Shopify's Dawn theme. 
 
 ## Launch
 
-- The domain is at Hostinger (its nameservers are Hostinger's). Add amforge.in to the Vercel project, point the A/CNAME records at Vercel, and leave the Google MX records alone.
+- Cloudflare Pages: connect the GitHub repo. Build command `npm run build`, output folder `out`. Add `NEXT_PUBLIC_RFQ_ENDPOINT` under Variables.
+- The domain is registered at Hostinger (its nameservers are Hostinger's). Cloudflare Pages needs the domain on Cloudflare's nameservers to serve amforge.in without www: add amforge.in to Cloudflare (free), check every DNS record came across, especially the Google MX records, then change the nameservers at Hostinger. The domain stays registered at Hostinger.
+- `public/_headers` tells Cloudflare the preview image and apple icon are PNGs. After the first deploy, check: `curl -sI https://amforge.in/opengraph-image | grep -i content-type`.
 - After launch: Search Console + sitemap (`/sitemap.xml`).

@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { LIME, MarkSvg, SLATE } from "./brand-image";
 import { STATS } from "./content";
 
+// Built once into a static file (static export for Cloudflare Pages).
+export const dynamic = "force-static";
+
 export const alt = "Amforge India: steel forgings and CNC-machined parts, made to your drawing";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";

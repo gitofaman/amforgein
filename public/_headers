@@ -1,0 +1,5 @@
+# Cloudflare Pages: the generated preview image and apple icon have no file extension, so say they're PNGs.
+/opengraph-image
+  Content-Type: image/png
+/apple-icon
+  Content-Type: image/png
