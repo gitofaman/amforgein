@@ -65,7 +65,7 @@ export function MobileMenu() {
             ))}
           </nav>
           <div className="mobile-menu__cta">
-            <a className="btn btn--ink btn--lg" href="#rfq" onClick={close}>
+            <a className="btn btn--ink btn--lg" href="#quote" onClick={close}>
               Request a quote
               <ArrowIcon className="btn__icon" />
             </a>

@@ -26,7 +26,8 @@ export const LOGO_VARIANT: "a" | "b" = "a";
 export const STATS: { value: string; unit: string; label: string; short?: string }[] = [
   { value: "4,000", unit: "t", label: "Hydraulic press" },
   { value: "45", unit: "t", label: "Counter-blow hammer" },
-  { value: "3", unit: "", label: "Supply conditions: as-forged, rough-machined, finish-machined", short: "Supply conditions" },
+  { value: "3", unit: "", label: "Supply conditions" },
+  { value: "Wada", unit: "", label: "Forge shop, Maharashtra" },
 ];
 
 export type DrawingKey = "casing" | "valve" | "flange" | "ring";

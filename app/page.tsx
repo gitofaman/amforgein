@@ -21,7 +21,7 @@ const jsonLd = {
 export default function Home() {
   return (
     <>
-      <a className="skip" href="#rfq">
+      <a className="skip" href="#quote">
         Skip to the quote form
       </a>
 
@@ -43,7 +43,7 @@ export default function Home() {
               <span className="hide-sm">{SITE.phoneDisplay}</span>
               <span className="sr-only show-sm">Call {SITE.phoneDisplay}</span>
             </a>
-            <a href="#rfq" className="btn btn--ink btn--sm hide-sm">
+            <a href="#quote" className="btn btn--ink btn--sm hide-sm">
               Request a quote
             </a>
           </div>
@@ -64,7 +64,7 @@ export default function Home() {
                 requirements.
               </p>
               <div className="btn-row" {...reveal(3)}>
-                <a className="btn btn--lime btn--lg" href="#rfq">
+                <a className="btn btn--lime btn--lg" href="#quote">
                   Request a quote
                   <ArrowIcon className="btn__icon" />
                 </a>
@@ -81,7 +81,6 @@ export default function Home() {
             <ul className="stats" aria-label="Key figures">
               {STATS.map((s, i) => (
                 <li key={s.label} className="stat" {...reveal(3 + i)}>
-                  <span className="stat__dim" aria-hidden="true" />
                   <span className="stat__value">
                     {s.value}
                     {s.unit ? <span className="stat__unit"> {s.unit}</span> : null}
@@ -167,7 +166,7 @@ export default function Home() {
               <p className="lead">
                 We review each drawing for material grade, geometry, order quantity and the required supply condition.
               </p>
-              <a className="btn btn--ink" href="#rfq">
+              <a className="btn btn--ink" href="#quote">
                 Send a drawing for review
                 <ArrowIcon className="btn__icon" />
               </a>
@@ -251,7 +250,8 @@ export default function Home() {
                 </div>
               </dl>
             </div>
-            <div {...reveal(1)}>
+            {/* "Request a quote" buttons land here: on phones the form sits below the contact details */}
+            <div id="quote" {...reveal(1)}>
               <RfqForm />
             </div>
           </div>

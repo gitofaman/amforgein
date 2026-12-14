@@ -18,7 +18,7 @@ export function MobileBar() {
 
   return (
     <div className={`mobile-bar ${hidden ? "is-hidden" : ""}`} aria-hidden={hidden}>
-      <a className="btn btn--lime" href="#rfq" tabIndex={hidden ? -1 : 0}>
+      <a className="btn btn--lime" href="#quote" tabIndex={hidden ? -1 : 0}>
         Request a quote
       </a>
       <a className="btn btn--wa" href={SITE.whatsappHref} target="_blank" rel="noopener" tabIndex={hidden ? -1 : 0}>
