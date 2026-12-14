@@ -4,9 +4,9 @@
  * Lives inside the Google Sheet that collects the requests (Extensions > Apps Script).
  * The website posts each request here. This script:
  *   1. gives it the next RFQ number (RFQ-YYMM-1001, 1002, ...)
- *   2. saves the drawing to a Drive folder
+ *   2. saves the attachments (up to 2 files) to a Drive folder
  *   3. adds a row to the "Requests" tab
- *   4. emails an alert to sales (drawing attached, reply goes straight to the buyer)
+ *   4. emails an alert to sales (files attached, reply goes straight to the buyer)
  *   5. emails the buyer a copy with their RFQ number
  * Setup steps: SETUP.md next to this file.
  */
@@ -18,14 +18,15 @@ var FROM_NAME = 'Amforge India';
 var PHONE = '+91 98200 39662';
 var SITE_URL = 'https://amforge.in';
 var FIRST_NUMBER = 1001; // RFQ numbers count up from here
-var MAX_FILE_BYTES = 10 * 1024 * 1024; // same limit as the website form
+var MAX_FILES = 2; // same limits as the website form
+var MAX_FILE_BYTES = 10 * 1024 * 1024; // per file
 var SHEET_NAME = 'Requests';
-var FOLDER_NAME = 'Amforge RFQ drawings';
+var FOLDER_NAME = 'Amforge RFQ attachments';
 var TZ = 'Asia/Kolkata';
 
 var COLUMNS = [
   'Received', 'RFQ number', 'Name', 'Company', 'Email', 'Phone / WhatsApp', 'Part / drawing ref', 'Quantity',
-  'Material', 'Supply condition', 'Inspection', 'Message', 'Drawing', 'Status', 'Notes',
+  'Material', 'Supply condition', 'Inspection', 'Message', 'Attachments', 'Status', 'Notes',
 ];
 var FIELDS = ['name', 'company', 'email', 'phone', 'part', 'quantity', 'material', 'supply', 'inspection', 'message'];
 var LABELS = {
@@ -58,30 +59,25 @@ function doPost(e) {
     var rfq = nextNumber_(now);
     var notes = [];
 
-    var drawing = null;
-    try {
-      drawing = saveDrawing_(req.file, rfq);
-    } catch (err) {
-      notes.push('Drawing not saved: ' + err);
-    }
+    var files = saveFiles_(req.files, rfq, notes);
 
     var sh = sheet_();
     sh.appendRow([
       Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm'), rfq,
       cell_(f.name), cell_(f.company), cell_(f.email), cell_(f.phone), cell_(f.part), cell_(f.quantity),
       cell_(f.material), cell_(f.supply), cell_(f.inspection), cell_(f.message),
-      drawing ? drawing.url : '', 'New', '',
+      files.map(function (x) { return x.url; }).join('\n'), 'New', '',
     ]);
     var row = sh.getLastRow();
 
     try {
-      sendAlert_(rfq, f, drawing);
+      sendAlert_(rfq, f, files);
     } catch (err) {
       notes.push('Alert email failed: ' + err);
     }
     if (f.email) {
       try {
-        sendCopy_(rfq, f, drawing);
+        sendCopy_(rfq, f, files);
       } catch (err) {
         notes.push('Buyer copy failed: ' + err);
       }
@@ -114,7 +110,10 @@ function testRequest() {
         name: 'Test Buyer', company: 'Test Co', email: me, phone: '+91 90000 00000', part: 'Test flange, DWG 1 Rev A',
         quantity: '10 pcs', material: 'F316L', supply: 'Rough-machined', inspection: 'EN 10204 3.1',
         message: 'Test from the script editor. Delete this row.', elapsedMs: 10000,
-        file: { name: 'test.txt', type: 'text/plain', data: Utilities.base64Encode('test drawing') },
+        files: [
+          { name: 'test-drawing.txt', type: 'text/plain', data: Utilities.base64Encode('test drawing') },
+          { name: 'test-spec.txt', type: 'text/plain', data: Utilities.base64Encode('test spec') },
+        ],
       }),
     },
   });
@@ -184,14 +183,24 @@ function folder_() {
   return folder;
 }
 
-function saveDrawing_(file, rfq) {
-  if (!file || !file.data) return null;
-  var bytes = Utilities.base64Decode(file.data);
-  if (bytes.length > MAX_FILE_BYTES) throw new Error('file over 10 MB');
-  var name = rfq + ' - ' + String(file.name || 'drawing').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
-  var blob = Utilities.newBlob(bytes, file.type || 'application/octet-stream', name);
-  var saved = folder_().createFile(blob);
-  return { blob: blob, url: saved.getUrl(), name: name, original: String(file.name || 'drawing') };
+/** Saves each attachment to Drive. A file that can't be saved is noted on the row and the rest carry on. */
+function saveFiles_(files, rfq, notes) {
+  var saved = [];
+  (Array.isArray(files) ? files : []).slice(0, MAX_FILES).forEach(function (file) {
+    try {
+      if (!file || !file.data) return;
+      var bytes = Utilities.base64Decode(file.data);
+      if (bytes.length > MAX_FILE_BYTES) throw new Error('over 10 MB');
+      var original = String(file.name || 'attachment');
+      var name = rfq + ' - ' + original.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+      var blob = Utilities.newBlob(bytes, file.type || 'application/octet-stream', name);
+      var url = folder_().createFile(blob).getUrl();
+      saved.push({ blob: blob, url: url, name: name, original: original });
+    } catch (err) {
+      notes.push('File not saved (' + (file && file.name) + '): ' + err);
+    }
+  });
+  return saved;
 }
 
 function alertTo_() {
@@ -208,7 +217,7 @@ function details_(f) {
     .join('\n');
 }
 
-function sendAlert_(rfq, f, drawing) {
+function sendAlert_(rfq, f, files) {
   var sheetUrl = sheet_().getParent().getUrl();
   var body = [
     'New quote request from the website.',
@@ -216,18 +225,20 @@ function sendAlert_(rfq, f, drawing) {
     'RFQ number: ' + rfq,
     details_(f),
     '',
-    drawing ? 'Drawing: ' + drawing.url + ' (also attached)' : 'Drawing: none attached',
+    files.length
+      ? 'Attachments (also attached to this email):\n' + files.map(function (x) { return x.original + ': ' + x.url; }).join('\n')
+      : 'Attachments: none',
     'All requests: ' + sheetUrl,
     '',
     f.email ? 'Reply to this email to answer the buyer directly.' : 'No email given: contact the buyer by phone / WhatsApp.',
   ].join('\n');
   var opts = { name: FROM_NAME + ' website' };
   if (f.email) opts.replyTo = f.email;
-  if (drawing) opts.attachments = [drawing.blob];
+  if (files.length) opts.attachments = files.map(function (x) { return x.blob; });
   MailApp.sendEmail(alertTo_(), 'New request ' + rfq + ': ' + f.company + ' · ' + f.part, body, opts);
 }
 
-function sendCopy_(rfq, f, drawing) {
+function sendCopy_(rfq, f, files) {
   var body = [
     'Dear ' + f.name + ',',
     '',
@@ -238,7 +249,9 @@ function sendCopy_(rfq, f, drawing) {
     'Your request',
     '------------',
     details_(f),
-    drawing ? 'Drawing: ' + drawing.original + ' (received)' : 'Drawing: none attached. You can reply to this email with it.',
+    files.length
+      ? 'Attachments received: ' + files.map(function (x) { return x.original; }).join(', ')
+      : 'Attachments: none. You can reply to this email with your drawings.',
     '',
     'Amforge India',
     'Steel forgings and CNC-machined components, Mumbai',

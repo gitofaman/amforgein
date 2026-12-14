@@ -8,7 +8,7 @@ To test before you have that, use your own account and redo these steps in sales
 2. Open **Extensions → Apps Script**. Delete what's there and paste the whole of `Code.gs`. Save.
 3. In the function dropdown at the top, pick **setup**, then press **Run**. Allow the permissions
    (Google shows "unverified app" because it's your own script: Advanced → Go to … → Allow).
-   This adds the "Requests" tab and makes the Drive folder "Amforge RFQ drawings".
+   This adds the "Requests" tab and makes the Drive folder "Amforge RFQ attachments".
 4. Optional: pick **testRequest** and Run. A test row appears and both test emails reach you. Delete the row after.
 5. **Deploy → New deployment** → type **Web app**.
    - Execute as: **Me**

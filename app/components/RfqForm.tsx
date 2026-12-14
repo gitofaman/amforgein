@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "rea
 import { SITE, SUPPLY_OPTIONS } from "../content";
 import { ArrowIcon, UploadIcon } from "./Icons";
 
-const MAX_BYTES = 10 * 1024 * 1024;
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.dwg,.dxf,.step,.stp";
+const MAX_FILES = 2;
+const MAX_BYTES = 10 * 1024 * 1024; // per file
+const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.dwg,.dxf,.step,.stp,.zip";
+const EXTENSIONS = ACCEPT.split(",");
 
 type Status = "idle" | "sending" | "sent" | "fallback";
 
@@ -23,20 +25,18 @@ function toBase64(f: File) {
   });
 }
 
-/** Apps Script can't read multipart uploads, so the drawing travels as base64 inside JSON.
+/** Apps Script can't read multipart uploads, so the attachments travel as base64 inside JSON.
  *  Sent as text/plain so the browser makes a simple request (Apps Script doesn't answer CORS preflights). */
-async function sendRfq(data: FormData, elapsedMs: number) {
+async function sendRfq(data: FormData, attachments: File[], elapsedMs: number) {
   if (!RFQ_ENDPOINT) throw new Error("no endpoint");
-  const f = data.get("drawing");
-  const file =
-    f instanceof File && f.size > 0
-      ? { name: f.name, type: f.type || "application/octet-stream", data: await toBase64(f) }
-      : null;
+  const files = await Promise.all(
+    attachments.map(async (f) => ({ name: f.name, type: f.type || "application/octet-stream", data: await toBase64(f) })),
+  );
   const fields = Object.fromEntries(FIELDS.map((k) => [k, String(data.get(k) ?? "").trim()]));
   const res = await fetch(RFQ_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ ...fields, website: String(data.get("website") ?? ""), elapsedMs, file }),
+    body: JSON.stringify({ ...fields, website: String(data.get("website") ?? ""), elapsedMs, files }),
   });
   const json = (await res.json()) as { ok?: boolean; rfq?: string };
   if (!json.ok || !json.rfq) throw new Error("not saved");
@@ -69,7 +69,7 @@ function mailtoFrom(data: FormData) {
     line("inspection", "Inspection requirements"),
     line("message", "Message"),
     "",
-    "Please attach the drawing before sending.",
+    "Please attach your files (drawings, specs) before sending.",
   ].join("\n");
   return `mailto:${SITE.email}?subject=${encodeURIComponent("RFQ for Amforge India")}&body=${encodeURIComponent(body)}`;
 }
@@ -78,7 +78,7 @@ export function RfqForm() {
   const [status, setStatus] = useState<Status>("idle");
   const [rfq, setRfq] = useState("");
   const [sentTo, setSentTo] = useState({ email: "", phone: "" });
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -90,32 +90,40 @@ export function RfqForm() {
     startedAt.current = Date.now();
   }, []);
 
-  function pickFile(f: File | null) {
-    setFileError("");
-    if (f && f.size > MAX_BYTES) {
-      setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
-      setFileError(`That file is ${fmtSize(f.size)}. The limit is 10 MB: email larger drawings to ${SITE.email}.`);
-      return;
+  /** Adds picked or dropped files to the list: up to MAX_FILES, MAX_BYTES each. Anything left out is explained. */
+  function addFiles(incoming: File[]) {
+    if (fileRef.current) fileRef.current.value = "";
+    const next = [...files];
+    const problems: string[] = [];
+    for (const f of incoming) {
+      if (next.some((x) => x.name === f.name && x.size === f.size)) continue;
+      const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
+      if (!EXTENSIONS.includes(ext)) {
+        problems.push(`${f.name} isn't a PDF, image, CAD or ZIP file.`);
+      } else if (f.size > MAX_BYTES) {
+        problems.push(`${f.name} is ${fmtSize(f.size)}: each file can be up to 10 MB.`);
+      } else if (next.length >= MAX_FILES) {
+        problems.push(`Up to ${MAX_FILES} files: ${f.name} wasn't added.`);
+      } else {
+        next.push(f);
+      }
     }
-    setFile(f);
+    setFiles(next);
+    setFileError(problems.length ? `${problems.join(" ")} Email anything else to ${SITE.email}.` : "");
   }
 
   function onDrop(e: DragEvent<HTMLLabelElement>) {
     e.preventDefault();
     setDragging(false);
-    const f = e.dataTransfer.files?.[0];
-    if (!f || !fileRef.current) return;
-    const dt = new DataTransfer();
-    dt.items.add(f);
-    fileRef.current.files = dt.files;
-    pickFile(f);
+    addFiles(Array.from(e.dataTransfer.files ?? []));
   }
 
-  function clearFile() {
-    if (fileRef.current) fileRef.current.value = "";
-    pickFile(null);
+  function removeFile(i: number) {
+    setFiles(files.filter((_, j) => j !== i));
+    setFileError("");
   }
+
+  const full = files.length >= MAX_FILES;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -124,7 +132,7 @@ export function RfqForm() {
     const email = String(data.get("email") ?? "").trim();
     const phone = String(data.get("phone") ?? "").trim();
     emailRef.current?.setCustomValidity(email || phone ? "" : "Add an email address or a phone / WhatsApp number.");
-    if (!form.reportValidity() || fileError) return;
+    if (!form.reportValidity()) return;
 
     const finish = (no: string) => {
       setRfq(no);
@@ -137,7 +145,7 @@ export function RfqForm() {
 
     setStatus("sending");
     try {
-      finish(await sendRfq(data, Date.now() - startedAt.current));
+      finish(await sendRfq(data, files, Date.now() - startedAt.current));
     } catch {
       setStatus("fallback");
       window.location.href = mailtoFrom(data);
@@ -160,7 +168,7 @@ export function RfqForm() {
           Our sales team will reply by {sentTo.email ? "email" : "phone"}
           {sentTo.phone ? " or WhatsApp" : ""}. Quote this RFQ number in any follow-up.
         </p>
-        <button type="button" className="btn btn--ink" onClick={() => { setStatus("idle"); setFile(null); }}>
+        <button type="button" className="btn btn--ink" onClick={() => { setStatus("idle"); setFiles([]); setFileError(""); }}>
           Send another request
         </button>
       </div>
@@ -237,44 +245,52 @@ export function RfqForm() {
         </label>
 
         <div className="field field--wide">
-          <span id="drawing-label">Drawing</span>
+          <span id="files-label">RFQ attachment</span>
           <label
-            className={`drop ${dragging ? "is-drag" : ""} ${file ? "has-file" : ""}`}
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            className={`drop ${dragging ? "is-drag" : ""} ${full ? "is-full" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); if (!full) setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
           >
             <input
               ref={fileRef}
               type="file"
-              name="drawing"
+              multiple
               accept={ACCEPT}
-              aria-labelledby="drawing-label"
-              aria-describedby="drawing-help"
-              onChange={(e) => pickFile(e.currentTarget.files?.[0] ?? null)}
+              disabled={full}
+              aria-labelledby="files-label"
+              aria-describedby="files-help"
+              onChange={(e) => addFiles(Array.from(e.currentTarget.files ?? []))}
             />
             <UploadIcon className="drop__icon" />
-            {file ? (
+            {full ? (
               <span className="drop__text">
-                <strong>{file.name}</strong> · {fmtSize(file.size)}
+                <strong>{MAX_FILES} files added</strong>
+                <span className="drop__or">: remove one to swap it</span>
               </span>
             ) : (
               <span className="drop__text">
-                <strong>Add your drawing</strong>
-                <span className="drop__or"> or drop it here</span>
+                <strong>{files.length ? "Add another file" : "Add your files"}</strong>
+                <span className="drop__or"> or drop {files.length ? "it" : "them"} here</span>
               </span>
             )}
           </label>
-          <span id="drawing-help" className="field-help">
-            PDF, image or CAD file (DWG, DXF, STEP), up to 10 MB.
-            {file ? (
-              <>
-                {" "}
-                <button type="button" className="linklike" onClick={clearFile}>
-                  Remove file
-                </button>
-              </>
-            ) : null}
+          {files.length ? (
+            <ul className="file-list" aria-label="Attached files">
+              {files.map((f, i) => (
+                <li key={`${f.name}-${f.size}`}>
+                  <span>
+                    <strong>{f.name}</strong> · {fmtSize(f.size)}
+                  </span>
+                  <button type="button" className="linklike" aria-label={`Remove ${f.name}`} onClick={() => removeFile(i)}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <span id="files-help" className="field-help">
+            Up to {MAX_FILES} files, 10 MB each: PDF, image, CAD (DWG, DXF, STEP) or ZIP.
           </span>
           {fileError ? <span className="field-error" role="alert">{fileError}</span> : null}
         </div>
@@ -299,7 +315,7 @@ export function RfqForm() {
       </div>
       {status === "fallback" ? (
         <p className="field-error" role="alert">
-          Your email app should open with these details filled in. Please attach your drawing before sending.
+          Your email app should open with these details filled in. Please attach your files before sending.
           Nothing opened? Email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.
         </p>
       ) : null}

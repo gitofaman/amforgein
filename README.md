@@ -21,7 +21,7 @@ npm run build && npx next start -p 4310
 
 ## Quote form
 
-`app/components/RfqForm.tsx` posts each request straight from the browser to a Google Apps Script web app (`google-apps-script/Code.gs`). The script gives it an RFQ number (RFQ-YYMM-1001, 1002, ...), saves the drawing to Drive, adds a row to the Sheet, emails sales@ an alert with the drawing attached, and emails the buyer a copy. It goes direct to Google, so the site needs no server code and drawings up to 10 MB are fine.
+`app/components/RfqForm.tsx` posts each request straight from the browser to a Google Apps Script web app (`google-apps-script/Code.gs`). The script gives it an RFQ number (RFQ-YYMM-1001, 1002, ...), saves the attachments (up to 2 files, 10 MB each: PDF, image, CAD or ZIP) to Drive, adds a row to the Sheet, emails sales@ an alert with the files attached, and emails the buyer a copy. It goes direct to Google, so the site needs no server code and drawings up to 10 MB are fine.
 
 - Setup: `google-apps-script/SETUP.md`. Then set `NEXT_PUBLIC_RFQ_ENDPOINT` (see `.env.example`) in `.env.local` and in the Cloudflare Pages project (Settings → Variables), and rebuild. The value is baked in at build time.
 - With no endpoint set, or if a send fails, the buyer's email app opens with every field filled in, so no enquiry is lost.

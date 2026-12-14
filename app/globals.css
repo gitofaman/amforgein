@@ -1138,9 +1138,40 @@ h3 {
   background: #f4f7e6;
 }
 
-.drop.has-file {
+.drop.is-full {
+  cursor: default;
   border-style: solid;
-  border-color: var(--ink);
+  border-color: var(--rule-2);
+  background: var(--paper);
+}
+
+.drop.is-full input {
+  cursor: default;
+}
+
+.file-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: #fff;
+  font-size: 0.95rem;
+}
+
+.file-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .drop__icon {
